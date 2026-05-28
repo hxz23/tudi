@@ -20,6 +20,7 @@ interface UIMessage {
     role: 'user' | 'assistant' | 'system' | 'tool' | 'error' | 'reasoning'
     content: string
     isStreaming?: boolean
+    toolName?: string
 }
 
 // ============================================================
@@ -38,7 +39,6 @@ function App() {
             const agent = new Agent(process.cwd())
             agentRef.current = agent
             await agent.start()
-            setMessages([{ role: 'system', content: `大圣安好，小神乃是卦山土地，不知有何差遣？. Working in ${process.cwd()}` }])
         }
         start()
 
@@ -102,7 +102,7 @@ function App() {
                     setStatus('tool')
                     setMessages((prev) => [
                         ...prev,
-                        { role: 'tool', content: `Running: ${data.name}...` },
+                        { role: 'tool', content: `Running: ${data.name}...`, toolName: data.name },
                     ])
                 },
             },
@@ -117,12 +117,12 @@ function App() {
                         if (last?.role === 'tool') {
                             return [
                                 ...prev.slice(0, -1),
-                                { role: 'tool', content: `${data.name}: ${outputSnippet}` },
+                                { role: 'tool', content: outputSnippet, toolName: data.name },
                             ]
                         }
                         return [
                             ...prev,
-                            { role: 'tool', content: `${data.name}: ${outputSnippet}` },
+                            { role: 'tool', content: outputSnippet, toolName: data.name },
                         ]
                     })
                 },
@@ -218,55 +218,12 @@ function App() {
     // ── 渲染 ──
     return (
         <scrollbox stickyStart="bottom" scrollY>
-            {/* Header */}
-            <box
-                style={{
-                    width: '100%',
-                    padding: 1,
-                    backgroundColor: '#1a1b26',
-                }}
-            >
-                <text attributes={TextAttributes.BOLD} content="TuDi" />
-                <text attributes={TextAttributes.DIM} content={` | ${process.cwd()} | ${statusText}`} />
-            </box>
+            {/* Welcome / Header */}
 
+            <WelcomeCard />
             {/* Messages */}
             {messages.map((msg, i) => (
-                <box
-                    key={i}
-                    style={{
-                        width: '100%',
-                        padding: 1,
-                        marginTop: 1,
-                    }}
-                >
-                    {/* Role prefix */}
-                    <text
-                        attributes={
-                            msg.role === 'user'
-                                ? TextAttributes.BOLD
-                                : msg.role === 'error'
-                                    ? TextAttributes.BOLD
-                                    : TextAttributes.DIM
-                        }
-                        content={
-                            msg.role === 'user'
-                                ? '> '
-                                : msg.role === 'error'
-                                    ? '✗ '
-                                    : msg.role === 'tool'
-                                        ? '⚙ '
-                                        : msg.role === 'reasoning'
-                                            ? '  '
-                                            : '  '
-                        }
-                    />
-                    {/* Content */}
-                    <text
-                        attributes={msg.isStreaming ? TextAttributes.BOLD : undefined}
-                        content={truncate(msg.content, 2000)}
-                    />
-                </box>
+                <box key={i}>{renderMessage(msg)}</box>
             ))}
 
             {/* Input */}
@@ -280,6 +237,134 @@ function App() {
                 />
             </box>
         </scrollbox>
+    )
+}
+
+// ============================================================
+// 消息卡片渲染
+// ============================================================
+
+function WelcomeCard() {
+    return (
+        <box
+            alignItems="center"
+            justifyContent="center"
+            padding={2}
+            border={true}
+            borderStyle="rounded"
+            borderColor="#565f89"
+            backgroundColor="#1a1b26"
+        >
+            <ascii-font font="tiny" text="TuDi" />
+            <text attributes={TextAttributes.DIM} content={`  ${process.cwd()}  `} />
+            <text>大圣安好，小神乃是卦山土地，不知有何差遣？</text>
+        </box>
+    )
+
+}
+
+function renderMessage(msg: UIMessage) {
+    switch (msg.role) {
+        case 'system':
+            return renderSystem(msg)
+        case 'user':
+            return renderUser(msg)
+        case 'assistant':
+            return renderAssistant(msg)
+        case 'reasoning':
+            return renderReasoning(msg)
+        case 'tool':
+            return renderTool(msg)
+        case 'error':
+            return renderError(msg)
+    }
+}
+
+function renderSystem(msg: UIMessage) {
+    return (
+        <box paddingX={2} paddingY={1} marginTop={1}>
+            <text attributes={TextAttributes.DIM} content={`- ${msg.content}`} />
+        </box>
+    )
+}
+
+function renderUser(msg: UIMessage) {
+    return (
+        <box
+            paddingX={2}
+            paddingY={1}
+            marginTop={1}
+            border={['left'] as any}
+            borderStyle="heavy"
+            borderColor="#7aa2f7"
+            backgroundColor="#1a1b26"
+        >
+            <text attributes={TextAttributes.BOLD} content="> " />
+            <text content={truncate(msg.content, 2000)} />
+        </box>
+    )
+}
+
+function renderAssistant(msg: UIMessage) {
+    return (
+        <box paddingX={2} paddingY={1} marginTop={1}>
+            <text
+                attributes={msg.isStreaming ? TextAttributes.BOLD : undefined}
+                content={truncate(msg.content, 2000)}
+            />
+        </box>
+    )
+}
+
+function renderReasoning(msg: UIMessage) {
+    return (
+        <box
+            paddingX={2}
+            paddingY={1}
+            marginTop={1}
+            border={['left'] as any}
+            borderStyle="single"
+            borderColor="#565f89"
+        >
+            <text
+                attributes={TextAttributes.DIM | TextAttributes.ITALIC}
+                content={truncate(msg.content, 1000)}
+            />
+        </box>
+    )
+}
+
+function renderTool(msg: UIMessage) {
+    return (
+        <box
+            paddingX={2}
+            paddingY={1}
+            marginTop={1}
+            border={true}
+            borderStyle="single"
+            borderColor="#e0af68"
+            backgroundColor="#1e2030"
+        >
+            <text attributes={TextAttributes.BOLD} content={`${msg.toolName ?? 'Tool'}: `} />
+            <text attributes={TextAttributes.DIM} content={truncate(msg.content, 500)} />
+        </box>
+    )
+}
+
+function renderError(msg: UIMessage) {
+    return (
+        <box
+            paddingX={2}
+            paddingY={1}
+            marginTop={1}
+            border={['left'] as any}
+            borderStyle="heavy"
+            borderColor="#f7768e"
+            backgroundColor="#1a1b26"
+        >
+            <text attributes={TextAttributes.BOLD} content="✗ " />
+            <text attributes={TextAttributes.BOLD} content={truncate(msg.content, 2000)} />
+        </box>
     )
 }
 
