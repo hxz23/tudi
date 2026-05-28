@@ -217,7 +217,7 @@ function App() {
 
     // ── 渲染 ──
     return (
-        <scrollbox stickyStart="bottom" scrollY>
+        <scrollbox stickyScroll={true} stickyStart="bottom" scrollY>
             {/* Welcome / Header */}
 
             <WelcomeCard />
