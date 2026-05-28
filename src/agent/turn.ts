@@ -13,6 +13,7 @@
 import { DeepSeekClient, type ChatMessage, type ToolDef } from '../deepseek/client'
 import { bus } from '../bus/bus'
 import { executeTool } from './tools/executor'
+import { getModel } from '../config'
 
 // ============================================================
 // 配置
@@ -113,7 +114,7 @@ async function callLLMStreaming(
     const toolCallsMap = new Map<number, PendingToolCall>()
 
     for await (const delta of client.streamChat({
-        model: process.env.TUDI_MODEL || 'deepseek-chat',
+        model: getModel(),
         messages,
         tools: tools.length > 0 ? tools : undefined,
         temperature: 0,

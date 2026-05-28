@@ -17,12 +17,12 @@ import { ContextBuilder } from './context'
 import { runTurn } from './turn'
 import { getAllToolDefs } from './tools/executor'
 import { bus } from '../bus/bus'
+import { getApiKey, getBaseUrl, getModel } from '../config'
 
 // ============================================================
 // 配置
 // ============================================================
 
-const DEFAULT_MODEL = 'deepseek-chat'
 const MAX_CONTEXT_TOKENS = 100_000
 const COMPACT_KEEP_TURNS = 6  // compact 时保留最近 N 轮
 
@@ -43,8 +43,8 @@ export class Agent {
         this.sessionId = sessionId ?? randomUUID()
         this.cwd = cwd
 
-        const apiKey = process.env.DEEPSEEK_API_KEY ?? ''
-        const baseUrl = process.env.DEEPSEEK_BASE_URL
+        const apiKey = getApiKey()
+        const baseUrl = getBaseUrl()
         this.client = new DeepSeekClient(apiKey, baseUrl)
 
         const jsonlPath = JsonlStore.buildPath(this.sessionId, cwd)
@@ -53,7 +53,7 @@ export class Agent {
         this.state = new AgentState({
             sessionId: this.sessionId,
             cwd,
-            model: process.env.TUDI_MODEL || DEFAULT_MODEL,
+            model: getModel(),
             createdAt: new Date().toISOString(),
         })
     }

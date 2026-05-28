@@ -40,7 +40,7 @@ function App() {
             const agent = new Agent(process.cwd())
             agentRef.current = agent
             await agent.start()
-            setMessages([{ role: 'system', content: `TuDi ready. Working in ${process.cwd()}` }])
+            setMessages([{ role: 'system', content: `大圣安好，小神乃是卦山土地，不知有何差遣？. Working in ${process.cwd()}` }])
         }
         start()
 
@@ -282,5 +282,5 @@ function truncate(text: string, maxLen: number): string {
 // 启动
 // ============================================================
 
-const renderer = await createCliRenderer({ targetFps: 30 })
+const renderer = await createCliRenderer({ targetFps: 60 })
 createRoot(renderer).render(<App />)
