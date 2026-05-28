@@ -13,6 +13,7 @@ export interface ChatMessage {
     content: string | ContentBlock[]
     tool_call_id?: string           // role=tool 时
     tool_calls?: ToolCall[]         // role=assistant 时
+    reasoning_content?: string      // role=assistant 时，thinking mode 的思维链
 }
 
 export interface ToolCall {
@@ -35,10 +36,10 @@ export interface ChatCompletionOptions {
     model: string
     messages: ChatMessage[]
     tools?: ToolDef[]
-    temperature?: number
     max_tokens?: number
     stream?: boolean
     stop?: string[]
+    thinking?: { type: 'enabled' | 'disabled' }
 }
 
 export interface ToolDef {
@@ -83,8 +84,8 @@ export class DeepSeekClient {
                 model: options.model,
                 messages: options.messages,
                 tools: options.tools,
-                temperature: options.temperature,
                 max_tokens: options.max_tokens,
+                thinking: options.thinking,
                 stream: false,
             }),
         })
@@ -110,8 +111,8 @@ export class DeepSeekClient {
                 model: options.model,
                 messages: options.messages,
                 tools: options.tools,
-                temperature: options.temperature,
                 max_tokens: options.max_tokens,
+                thinking: options.thinking,
                 stream: true,
             }),
         })

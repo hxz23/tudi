@@ -28,8 +28,10 @@ export interface JsonlEntry {
     sessionId: string
     content?: string
     tool_call_id?: string
-    summary?: string          // compact-boundary 用
-    meta?: SessionMeta        // meta 用
+    tool_calls?: any[]             // assistant 消息的工具调用
+    reasoning_content?: string     // assistant 消息的思维链
+    summary?: string               // compact-boundary 用
+    meta?: SessionMeta             // meta 用
     timestamp: number
 }
 
@@ -59,6 +61,8 @@ export class JsonlStore {
                 ? msg.content
                 : JSON.stringify(msg.content),
             tool_call_id: msg.tool_call_id,
+            tool_calls: msg.tool_calls,
+            reasoning_content: msg.reasoning_content,
             timestamp: Date.now(),
         }
         this.enqueue(JSON.stringify(entry))
@@ -128,6 +132,8 @@ export class JsonlStore {
                     role: entry.type,
                     content: entry.content ?? '',
                     tool_call_id: entry.tool_call_id,
+                    tool_calls: entry.tool_calls,
+                    reasoning_content: entry.reasoning_content,
                 })
             } catch {
                 // 跳过损坏的行

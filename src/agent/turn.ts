@@ -56,11 +56,14 @@ export async function runTurn(
         // 1. 调用 LLM（流式）
         const result = await callLLMStreaming(client, messages, tools)
 
-        // 2. 构造 assistant 消息
+        // 2. 构造 assistant 消息（含 reasoning_content）
+        //    thinking mode 下，有 tool_calls 时 reasoning_content 必须传回，
+        //    否则下次请求会 400。无条件保留 reasoning_content 以兼容器。
         const assistantMsg: ChatMessage = {
             role: 'assistant',
             content: result.content || '',
             tool_calls: result.toolCalls.length > 0 ? result.toolCalls : undefined,
+            reasoning_content: result.reasoningContent || undefined,
         }
         messages.push(assistantMsg)
 
@@ -102,6 +105,7 @@ export async function runTurn(
 
 interface LLMResult {
     content: string
+    reasoningContent: string
     toolCalls: any[]
 }
 
@@ -111,13 +115,14 @@ async function callLLMStreaming(
     tools: ToolDef[],
 ): Promise<LLMResult> {
     let content = ''
+    let reasoningContent = ''
     const toolCallsMap = new Map<number, PendingToolCall>()
 
     for await (const delta of client.streamChat({
         model: getModel(),
         messages,
         tools: tools.length > 0 ? tools : undefined,
-        temperature: 0,
+        thinking: { type: 'enabled' },
     })) {
         switch (delta.type) {
             case 'content':
@@ -126,6 +131,7 @@ async function callLLMStreaming(
                 break
 
             case 'reasoning':
+                reasoningContent += delta.reasoning ?? ''
                 bus.emit('thinking', delta.reasoning ?? '')
                 break
 
@@ -164,5 +170,5 @@ async function callLLMStreaming(
             },
         }))
 
-    return { content, toolCalls }
+    return { content, reasoningContent, toolCalls }
 }

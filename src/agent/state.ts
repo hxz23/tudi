@@ -51,11 +51,12 @@ export class AgentState {
         return msg
     }
 
-    pushAssistant(content: string, toolCalls?: any[]): ChatMessage {
+    pushAssistant(content: string, toolCalls?: any[], reasoningContent?: string): ChatMessage {
         const msg: ChatMessage = {
             role: 'assistant',
             content,
             tool_calls: toolCalls?.length ? toolCalls : undefined,
+            reasoning_content: reasoningContent || undefined,
         }
         this.messages.push(msg)
         return msg
