@@ -15,7 +15,7 @@ import { JsonlStore } from '../storage/jsonl'
 import { AgentState, type AgentConfig } from './state'
 import { ContextBuilder } from './context'
 import { runTurn } from './turn'
-import { getAllToolDefs } from './tools/executor'
+import { createToolRegistry, executeTool } from './tools'
 import { bus } from '../bus/bus'
 import { getApiKey, getBaseUrl, getModel } from '../config'
 
@@ -38,6 +38,8 @@ export class Agent {
     private store: JsonlStore
     private state: AgentState
     private running = false
+    private toolRegistry = createToolRegistry()
+    private execTool = executeTool(this.toolRegistry)
 
     constructor(cwd: string, sessionId?: string) {
         this.sessionId = sessionId ?? randomUUID()
@@ -114,8 +116,9 @@ export class Agent {
             await runTurn(
                 this.client,
                 this.state.messages,
-                getAllToolDefs(),
+                this.toolRegistry.getToolDefs(),
                 this.cwd,
+                this.execTool,
             )
 
             // 3. 持久化本轮新增消息

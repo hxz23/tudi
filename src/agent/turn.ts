@@ -12,7 +12,6 @@
 
 import { DeepSeekClient, type ChatMessage, type ToolDef } from '../deepseek/client'
 import { bus } from '../bus/bus'
-import { executeTool } from './tools/executor'
 import { getModel } from '../config'
 
 // ============================================================
@@ -49,6 +48,7 @@ export async function runTurn(
     messages: ChatMessage[],
     tools: ToolDef[],
     cwd: string,
+    executeTool: (toolName: string, toolInput: string, cwd: string) => Promise<string>,
 ): Promise<void> {
     let iterations = 0
 
