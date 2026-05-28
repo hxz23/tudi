@@ -15,7 +15,7 @@ import { JsonlStore } from '../storage/jsonl'
 import { AgentState, type AgentConfig } from './state'
 import { ContextBuilder } from './context'
 import { runTurn } from './turn'
-import { createToolRegistry, executeTool } from './tools'
+import { createToolRegistry, executeTool, SkillRegistry } from './tools'
 import { bus } from '../bus/bus'
 import { getApiKey, getBaseUrl, getModel } from '../config'
 
@@ -66,6 +66,14 @@ export class Agent {
 
     /** 启动新会话 */
     async start(): Promise<void> {
+        // Load skills before building system prompt (skills may influence context)
+        const skillRegistry = new SkillRegistry(this.cwd)
+        await skillRegistry.load()
+        if (skillRegistry.size > 0) {
+            this.toolRegistry = createToolRegistry(skillRegistry)
+            this.execTool = executeTool(this.toolRegistry)
+        }
+
         const ctx = new ContextBuilder(this.cwd)
         const systemPrompt = await ctx.build()
         this.state.setSystemPrompt(systemPrompt)
