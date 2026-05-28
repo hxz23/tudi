@@ -1,16 +1,286 @@
-import { createCliRenderer, TextAttributes } from "@opentui/core";
-import { createRoot } from "@opentui/react";
+// src/index.tsx
+//
+// TuDi TUI 入口
+// - 使用 OpenTUI + React 渲染
+// - 通过 bus.ts 监听 Agent 事件，更新 UI 状态
+// - Agent 层与 UI 层完全解耦
 
-function App() {
-  return (
-    <box alignItems="center" justifyContent="center" flexGrow={1}>
-      <box justifyContent="center" alignItems="flex-end">
-        <ascii-font font="tiny" text="OpenTUI" />
-        <text attributes={TextAttributes.DIM}>What will you build?</text>
-      </box>
-    </box>
-  );
+import { createCliRenderer, TextAttributes } from '@opentui/core'
+import { createRoot } from '@opentui/react'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { Agent } from './agent/agent'
+import { bus } from './bus/bus'
+import type { ChatMessage } from './deepseek/client'
+
+// ============================================================
+// UI State（纯展示，不持久化）
+// ============================================================
+
+interface UIMessage {
+    role: string
+    content: string
+    isStreaming?: boolean
 }
 
-const renderer = await createCliRenderer();
-createRoot(renderer).render(<App />);
+// ============================================================
+// App 组件
+// ============================================================
+
+function App() {
+    const agentRef = useRef<Agent | null>(null)
+    const [messages, setMessages] = useState<UIMessage[]>([])
+    const [input, setInput] = useState('')
+    const [status, setStatus] = useState('ready')  // ready | thinking | tool | error
+    const [statusDetail, setStatusDetail] = useState('')
+    const [thinking, setThinking] = useState('')
+
+    // ── 启动 Agent ──
+    useEffect(() => {
+        const start = async () => {
+            const agent = new Agent(process.cwd())
+            agentRef.current = agent
+            await agent.start()
+            setMessages([{ role: 'system', content: `TuDi ready. Working in ${process.cwd()}` }])
+        }
+        start()
+
+        return () => {
+            agentRef.current?.end()
+        }
+    }, [])
+
+    // ── Bus → UI Bridge ──
+    useEffect(() => {
+        const handlers: Array<{ event: string; fn: (...args: any[]) => void }> = [
+            {
+                event: 'message:add',
+                fn: (msg: ChatMessage) => {
+                    setMessages((prev) => [
+                        ...prev,
+                        {
+                            role: msg.role,
+                            content: typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content),
+                        },
+                    ])
+                },
+            },
+            {
+                event: 'message:delta',
+                fn: (text: string) => {
+                    setMessages((prev) => {
+                        const last = prev[prev.length - 1]
+                        if (last?.isStreaming) {
+                            return [
+                                ...prev.slice(0, -1),
+                                { ...last, content: last.content + text },
+                            ]
+                        }
+                        return [
+                            ...prev,
+                            { role: 'assistant', content: text, isStreaming: true },
+                        ]
+                    })
+                },
+            },
+            {
+                event: 'message:done',
+                fn: () => {
+                    setMessages((prev) => {
+                        const last = prev[prev.length - 1]
+                        if (last?.isStreaming) {
+                            return [
+                                ...prev.slice(0, -1),
+                                { ...last, isStreaming: false },
+                            ]
+                        }
+                        return prev
+                    })
+                    setStatus('ready')
+                    setStatusDetail('')
+                },
+            },
+            {
+                event: 'tool:start',
+                fn: (data: { name: string }) => {
+                    setStatus('tool')
+                    setStatusDetail(data.name)
+                    setMessages((prev) => [
+                        ...prev,
+                        { role: 'tool', content: `Running: ${data.name}...` },
+                    ])
+                },
+            },
+            {
+                event: 'tool:end',
+                fn: (data: { name: string; output?: string }) => {
+                    setMessages((prev) => {
+                        const last = prev[prev.length - 1]
+                        if (last?.role === 'tool') {
+                            return [
+                                ...prev.slice(0, -1),
+                                { role: 'tool', content: `Done: ${data.name}` },
+                            ]
+                        }
+                        return prev
+                    })
+                },
+            },
+            {
+                event: 'turn:start',
+                fn: () => {
+                    setStatus('thinking')
+                    setStatusDetail('')
+                    setThinking('')
+                },
+            },
+            {
+                event: 'turn:done',
+                fn: () => {
+                    setStatus('ready')
+                    setStatusDetail('')
+                    setThinking('')
+                },
+            },
+            {
+                event: 'thinking',
+                fn: (text: string) => {
+                    setThinking((prev) => prev + text)
+                },
+            },
+            {
+                event: 'error',
+                fn: (err: Error) => {
+                    setStatus('error')
+                    setStatusDetail(err.message)
+                    setMessages((prev) => [
+                        ...prev,
+                        { role: 'error', content: `Error: ${err.message}` },
+                    ])
+                },
+            },
+            {
+                event: 'context:compact',
+                fn: (tokens: number) => {
+                    setMessages((prev) => [
+                        ...prev,
+                        { role: 'system', content: `[Context compacted to ~${tokens} tokens]` },
+                    ])
+                },
+            },
+        ]
+
+        // 注册所有监听
+        const unsubs = handlers.map(({ event, fn }) => {
+            bus.on(event as any, fn as any)
+            return () => bus.off(event as any, fn as any)
+        })
+
+        return () => unsubs.forEach((unsub) => unsub())
+    }, [])
+
+    // ── 提交消息 ──
+    const handleSubmit = useCallback((value: any) => {
+        if (typeof value !== 'string' || !value.trim() || !agentRef.current) return
+        const text = value.trim()
+        setInput('')
+        // fire and forget — UI 状态通过 bus 更新
+        agentRef.current.send(text)
+    }, [])
+
+    // ── 状态栏文字 ──
+    const statusText = status === 'thinking'
+        ? 'Thinking...'
+        : status === 'tool'
+            ? `Tool: ${statusDetail}`
+            : status === 'error'
+                ? `Error: ${statusDetail}`
+                : 'Ready'
+
+    // ── 渲染 ──
+    return (
+        <scrollbox stickyStart="bottom" scrollY>
+            {/* Header */}
+            <box
+                style={{
+                    width: '100%',
+                    padding: 1,
+                    backgroundColor: '#1a1b26',
+                }}
+            >
+                <text attributes={TextAttributes.BOLD} content="TuDi" />
+                <text attributes={TextAttributes.DIM} content={` | ${process.cwd()} | ${statusText}`} />
+            </box>
+
+            {/* Thinking (reasoning) */}
+            {thinking && (
+                <box style={{ width: '100%', padding: 1, backgroundColor: '#1a1b26' }}>
+                    <text attributes={TextAttributes.DIM} content={thinking.slice(-500)} />
+                </box>
+            )}
+
+            {/* Messages */}
+            {messages.map((msg, i) => (
+                <box
+                    key={i}
+                    style={{
+                        width: '100%',
+                        padding: 1,
+                        marginTop: 1,
+                    }}
+                >
+                    {/* Role prefix */}
+                    <text
+                        attributes={
+                            msg.role === 'user'
+                                ? TextAttributes.BOLD
+                                : msg.role === 'error'
+                                    ? TextAttributes.BOLD
+                                    : TextAttributes.DIM
+                        }
+                        content={
+                            msg.role === 'user'
+                                ? '> '
+                                : msg.role === 'error'
+                                    ? '✗ '
+                                    : msg.role === 'tool'
+                                        ? '⚙ '
+                                        : '  '
+                        }
+                    />
+                    {/* Content */}
+                    <text
+                        attributes={msg.isStreaming ? TextAttributes.BOLD : undefined}
+                        content={truncate(msg.content, 2000)}
+                    />
+                </box>
+            ))}
+
+            {/* Input */}
+            <box style={{ width: '100%', marginTop: 1, backgroundColor: '#1a1b26' }}>
+                <input
+                    placeholder="> "
+                    focused
+                    value={input}
+                    onInput={setInput}
+                    onSubmit={handleSubmit}
+                />
+            </box>
+        </scrollbox>
+    )
+}
+
+// ============================================================
+// 工具函数
+// ============================================================
+
+function truncate(text: string, maxLen: number): string {
+    if (text.length <= maxLen) return text
+    return text.slice(0, maxLen) + '...'
+}
+
+// ============================================================
+// 启动
+// ============================================================
+
+const renderer = await createCliRenderer({ targetFps: 30 })
+createRoot(renderer).render(<App />)
