@@ -9,8 +9,6 @@ import { ConsolePosition, createCliRenderer } from '@opentui/core'
 import { createRoot } from '@opentui/react'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Agent } from './agent/agent'
-import { bus } from './bus/bus'
-import type { ChatMessage } from './deepseek/client'
 import { CommandRegistry, createBuiltinCommands } from './commands'
 import type { CommandContext } from './commands'
 import { InputArea } from './components/InputArea'
@@ -18,6 +16,7 @@ import { WelcomeCard } from './components/WelcomeCard'
 import { MessageRenderer } from './components/messages/MessageRenderer'
 import type { UIMessage } from './components/messages/types'
 import { buildHelpText } from './utils'
+import { useBusBridge } from './hooks/useBusBridge'
 
 // ============================================================
 // App 组件
@@ -43,154 +42,7 @@ function App() {
     }, [])
 
     // ── Bus → UI Bridge ──
-    useEffect(() => {
-        const handlers: Array<{ event: string; fn: (...args: any[]) => void }> = [
-            {
-                event: 'message:add',
-                fn: (msg: ChatMessage) => {
-                    setMessages((prev) => [
-                        ...prev,
-                        {
-                            role: msg.role,
-                            content: typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content),
-                        },
-                    ])
-                },
-            },
-            {
-                event: 'message:delta',
-                fn: (text: string) => {
-                    setMessages((prev) => {
-                        const last = prev[prev.length - 1]
-                        if (last?.role === 'assistant' && last.isStreaming) {
-                            return [
-                                ...prev.slice(0, -1),
-                                { ...last, content: last.content + text },
-                            ]
-                        }
-                        return [
-                            ...prev,
-                            { role: 'assistant', content: text, isStreaming: true },
-                        ]
-                    })
-                },
-            },
-            {
-                event: 'message:done',
-                fn: () => {
-                    setMessages((prev) => {
-                        const last = prev[prev.length - 1]
-                        if (last?.isStreaming) {
-                            return [
-                                ...prev.slice(0, -1),
-                                { ...last, isStreaming: false },
-                            ]
-                        }
-                        return prev
-                    })
-                    setStatus('ready')
-                },
-            },
-            {
-                event: 'tool:start',
-                fn: (data: { name: string }) => {
-                    setStatus('tool')
-                    setMessages((prev) => [
-                        ...prev,
-                        { role: 'tool', content: `Running: ${data.name}...`, toolName: data.name },
-                    ])
-                },
-            },
-            {
-                event: 'tool:end',
-                fn: (data: { name: string; output?: string }) => {
-                    setMessages((prev) => {
-                        const last = prev[prev.length - 1]
-                        const outputSnippet = data.output
-                            ? data.output.slice(0, 500)
-                            : '(no output)'
-                        if (last?.role === 'tool') {
-                            return [
-                                ...prev.slice(0, -1),
-                                { role: 'tool', content: outputSnippet, toolName: data.name },
-                            ]
-                        }
-                        return [
-                            ...prev,
-                            { role: 'tool', content: outputSnippet, toolName: data.name },
-                        ]
-                    })
-                },
-            },
-            {
-                event: 'turn:start',
-                fn: () => {
-                    setStatus('thinking')
-                    setMessages((prev) => {
-                        const last = prev[prev.length - 1]
-                        if (last?.role === 'reasoning' && last.isStreaming) {
-                            return [
-                                ...prev.slice(0, -1),
-                                { ...last, isStreaming: false },
-                            ]
-                        }
-                        return prev
-                    })
-                },
-            },
-            {
-                event: 'turn:done',
-                fn: () => {
-                    setStatus('ready')
-                },
-            },
-            {
-                event: 'thinking',
-                fn: (text: string) => {
-                    setMessages((prev) => {
-                        const last = prev[prev.length - 1]
-                        if (last?.role === 'reasoning' && last.isStreaming) {
-                            return [
-                                ...prev.slice(0, -1),
-                                { ...last, content: last.content + text },
-                            ]
-                        }
-                        return [
-                            ...prev,
-                            { role: 'reasoning', content: text, isStreaming: true },
-                        ]
-                    })
-                },
-            },
-            {
-                event: 'error',
-                fn: (err: Error) => {
-                    setStatus('error')
-                    setMessages((prev) => [
-                        ...prev,
-                        { role: 'error', content: `Error: ${err.message}` },
-                    ])
-                },
-            },
-            {
-                event: 'context:compact',
-                fn: (tokens: number) => {
-                    setMessages((prev) => [
-                        ...prev,
-                        { role: 'system', content: `[Context compacted to ~${tokens} tokens]` },
-                    ])
-                },
-            },
-        ]
-
-        // 注册所有监听
-        const unsubs = handlers.map(({ event, fn }) => {
-            bus.on(event as any, fn as any)
-            return () => bus.off(event as any, fn as any)
-        })
-
-        return () => unsubs.forEach((unsub) => unsub())
-    }, [])
+    useBusBridge(setMessages, setStatus)
 
     // ── 命令回调 ──
     const handleExit = useCallback(() => {
@@ -227,15 +79,6 @@ function App() {
         showHelp: handleShowHelp,
         allCommands: () => registry.getAll().map((c) => ({ name: c.name, description: c.description })),
     }), [handleExit, handleClearMessages, handleShowHelp, registry])
-
-    // ── 状态栏文字 ──
-    const statusText = status === 'thinking'
-        ? 'Thinking...'
-        : status === 'tool'
-            ? 'Running tool...'
-            : status === 'error'
-                ? 'Error'
-                : 'Ready'
 
     // ── 渲染 ──
     return (
