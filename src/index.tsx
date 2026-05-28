@@ -5,7 +5,7 @@
 // - 通过 bus.ts 监听 Agent 事件，更新 UI 状态
 // - Agent 层与 UI 层完全解耦
 
-import { createCliRenderer, TextAttributes } from '@opentui/core'
+import { ConsolePosition, createCliRenderer, TextAttributes } from '@opentui/core'
 import { createRoot } from '@opentui/react'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Agent } from './agent/agent'
@@ -69,7 +69,7 @@ function App() {
                 fn: (text: string) => {
                     setMessages((prev) => {
                         const last = prev[prev.length - 1]
-                        if (last?.isStreaming) {
+                        if (last?.role === 'assistant' && last.isStreaming) {
                             return [
                                 ...prev.slice(0, -1),
                                 { ...last, content: last.content + text },
@@ -416,5 +416,11 @@ function buildHelpText(commands: Array<{ name: string; description: string }>): 
 // 启动
 // ============================================================
 
-const renderer = await createCliRenderer({ targetFps: 60 })
+const renderer = await createCliRenderer({
+    targetFps: 60, consoleOptions: {
+        position: ConsolePosition.BOTTOM,
+        sizePercent: 30,
+        colorInfo: "#00FFFF",
+    }
+});
 createRoot(renderer).render(<App />)
