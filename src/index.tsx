@@ -7,10 +7,13 @@
 
 import { createCliRenderer, TextAttributes } from '@opentui/core'
 import { createRoot } from '@opentui/react'
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Agent } from './agent/agent'
 import { bus } from './bus/bus'
 import type { ChatMessage } from './deepseek/client'
+import { CommandRegistry, createBuiltinCommands } from './commands'
+import type { CommandContext } from './commands'
+import { InputArea } from './components/InputArea'
 
 // ============================================================
 // UI State（纯展示，不持久化）
@@ -30,7 +33,6 @@ interface UIMessage {
 function App() {
     const agentRef = useRef<Agent | null>(null)
     const [messages, setMessages] = useState<UIMessage[]>([])
-    const [input, setInput] = useState('')
     const [status, setStatus] = useState('ready')  // ready | thinking | tool | error
 
     // ── 启动 Agent ──
@@ -197,14 +199,41 @@ function App() {
         return () => unsubs.forEach((unsub) => unsub())
     }, [])
 
-    // ── 提交消息 ──
-    const handleSubmit = useCallback((value: any) => {
-        if (typeof value !== 'string' || !value.trim() || !agentRef.current) return
-        const text = value.trim()
-        setInput('')
-        // fire and forget — UI 状态通过 bus 更新
-        agentRef.current.send(text)
+    // ── 命令回调 ──
+    const handleExit = useCallback(() => {
+        agentRef.current?.end()
+        process.exit(0)
     }, [])
+
+    const handleClearMessages = useCallback(() => {
+        setMessages([])
+    }, [])
+
+    // ── 命令注册 ──
+    const [registry] = useState(() => {
+        const reg = new CommandRegistry()
+        reg.registerAll(createBuiltinCommands())
+        return reg
+    })
+
+    const handleShowHelp = useCallback(() => {
+        setMessages((prev) => [
+            ...prev,
+            { role: 'system' as const, content: buildHelpText(registry.getAll()) },
+        ])
+    }, [registry])
+
+    // Wire handlers into commands (idempotent, runs each render)
+    registry.get('exit')!.handler = () => handleExit()
+    registry.get('help')!.handler = () => handleShowHelp()
+    registry.get('clear')!.handler = () => handleClearMessages()
+
+    const commandContext: CommandContext = useMemo(() => ({
+        exit: handleExit,
+        clearMessages: handleClearMessages,
+        showHelp: handleShowHelp,
+        allCommands: () => registry.getAll().map((c) => ({ name: c.name, description: c.description })),
+    }), [handleExit, handleClearMessages, handleShowHelp, registry])
 
     // ── 状态栏文字 ──
     const statusText = status === 'thinking'
@@ -227,15 +256,11 @@ function App() {
             ))}
 
             {/* Input */}
-            <box style={{ width: '100%', marginTop: 1, backgroundColor: '#1a1b26' }}>
-                <input
-                    placeholder="> "
-                    focused
-                    value={input}
-                    onInput={setInput}
-                    onSubmit={handleSubmit}
-                />
-            </box>
+            <InputArea
+                agentRef={agentRef}
+                registry={registry}
+                commandContext={commandContext}
+            />
         </scrollbox>
     )
 }
@@ -308,6 +333,7 @@ function renderUser(msg: UIMessage) {
 function renderAssistant(msg: UIMessage) {
     return (
         <box paddingX={2} paddingY={1} marginTop={1}>
+            <text attributes={TextAttributes.BOLD} content={`assistant`} />
             <text
                 attributes={msg.isStreaming ? TextAttributes.BOLD : undefined}
                 content={truncate(msg.content, 2000)}
@@ -376,6 +402,14 @@ function renderError(msg: UIMessage) {
 function truncate(text: string, maxLen: number): string {
     if (text.length <= maxLen) return text
     return text.slice(0, maxLen) + '...'
+}
+
+function buildHelpText(commands: Array<{ name: string; description: string }>): string {
+    const lines = ['Available commands:', '']
+    for (const cmd of commands) {
+        lines.push(`  /${cmd.name.padEnd(10)} - ${cmd.description}`)
+    }
+    return lines.join('\n')
 }
 
 // ============================================================
