@@ -326,6 +326,7 @@ function renderReasoning(msg: UIMessage) {
             borderStyle="single"
             borderColor="#565f89"
         >
+            <text attributes={TextAttributes.BOLD} content={`thinking`} />
             <text
                 attributes={TextAttributes.DIM | TextAttributes.ITALIC}
                 content={truncate(msg.content, 1000)}
@@ -362,7 +363,7 @@ function renderError(msg: UIMessage) {
             borderColor="#f7768e"
             backgroundColor="#1a1b26"
         >
-            <text attributes={TextAttributes.BOLD} content="✗ " />
+            <text attributes={TextAttributes.BOLD} content="✗ error" />
             <text attributes={TextAttributes.BOLD} content={truncate(msg.content, 2000)} />
         </box>
     )
