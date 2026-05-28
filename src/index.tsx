@@ -22,6 +22,8 @@ import { useBusBridge } from './hooks/useBusBridge'
 // App 组件
 // ============================================================
 
+const cwd = process.cwd()
+
 function App() {
     const agentRef = useRef<Agent | null>(null)
     const [messages, setMessages] = useState<UIMessage[]>([])
@@ -30,7 +32,7 @@ function App() {
     // ── 启动 Agent ──
     useEffect(() => {
         const start = async () => {
-            const agent = new Agent(process.cwd())
+            const agent = new Agent(cwd)
             agentRef.current = agent
             await agent.start()
         }
@@ -85,7 +87,7 @@ function App() {
         <scrollbox stickyScroll={true} stickyStart="bottom" scrollY>
             {/* Welcome / Header */}
 
-            <WelcomeCard />
+            <WelcomeCard cwd={cwd} />
             {/* Messages */}
             {messages.map((msg, i) => (
                 <box key={i}><MessageRenderer msg={msg} /></box>
