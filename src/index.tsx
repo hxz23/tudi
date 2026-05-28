@@ -17,7 +17,7 @@ import type { ChatMessage } from './deepseek/client'
 // ============================================================
 
 interface UIMessage {
-    role: string
+    role: 'user' | 'assistant' | 'system' | 'tool' | 'error' | 'reasoning'
     content: string
     isStreaming?: boolean
 }
@@ -31,8 +31,6 @@ function App() {
     const [messages, setMessages] = useState<UIMessage[]>([])
     const [input, setInput] = useState('')
     const [status, setStatus] = useState('ready')  // ready | thinking | tool | error
-    const [statusDetail, setStatusDetail] = useState('')
-    const [thinking, setThinking] = useState('')
 
     // ── 启动 Agent ──
     useEffect(() => {
@@ -96,14 +94,12 @@ function App() {
                         return prev
                     })
                     setStatus('ready')
-                    setStatusDetail('')
                 },
             },
             {
                 event: 'tool:start',
                 fn: (data: { name: string }) => {
                     setStatus('tool')
-                    setStatusDetail(data.name)
                     setMessages((prev) => [
                         ...prev,
                         { role: 'tool', content: `Running: ${data.name}...` },
@@ -115,13 +111,19 @@ function App() {
                 fn: (data: { name: string; output?: string }) => {
                     setMessages((prev) => {
                         const last = prev[prev.length - 1]
+                        const outputSnippet = data.output
+                            ? data.output.slice(0, 500)
+                            : '(no output)'
                         if (last?.role === 'tool') {
                             return [
                                 ...prev.slice(0, -1),
-                                { role: 'tool', content: `Done: ${data.name}` },
+                                { role: 'tool', content: `${data.name}: ${outputSnippet}` },
                             ]
                         }
-                        return prev
+                        return [
+                            ...prev,
+                            { role: 'tool', content: `${data.name}: ${outputSnippet}` },
+                        ]
                     })
                 },
             },
@@ -129,29 +131,46 @@ function App() {
                 event: 'turn:start',
                 fn: () => {
                     setStatus('thinking')
-                    setStatusDetail('')
-                    setThinking('')
+                    setMessages((prev) => {
+                        const last = prev[prev.length - 1]
+                        if (last?.role === 'reasoning' && last.isStreaming) {
+                            return [
+                                ...prev.slice(0, -1),
+                                { ...last, isStreaming: false },
+                            ]
+                        }
+                        return prev
+                    })
                 },
             },
             {
                 event: 'turn:done',
                 fn: () => {
                     setStatus('ready')
-                    setStatusDetail('')
-                    setThinking('')
                 },
             },
             {
                 event: 'thinking',
                 fn: (text: string) => {
-                    setThinking((prev) => prev + text)
+                    setMessages((prev) => {
+                        const last = prev[prev.length - 1]
+                        if (last?.role === 'reasoning' && last.isStreaming) {
+                            return [
+                                ...prev.slice(0, -1),
+                                { ...last, content: last.content + text },
+                            ]
+                        }
+                        return [
+                            ...prev,
+                            { role: 'reasoning', content: text, isStreaming: true },
+                        ]
+                    })
                 },
             },
             {
                 event: 'error',
                 fn: (err: Error) => {
                     setStatus('error')
-                    setStatusDetail(err.message)
                     setMessages((prev) => [
                         ...prev,
                         { role: 'error', content: `Error: ${err.message}` },
@@ -191,9 +210,9 @@ function App() {
     const statusText = status === 'thinking'
         ? 'Thinking...'
         : status === 'tool'
-            ? `Tool: ${statusDetail}`
+            ? 'Running tool...'
             : status === 'error'
-                ? `Error: ${statusDetail}`
+                ? 'Error'
                 : 'Ready'
 
     // ── 渲染 ──
@@ -210,13 +229,6 @@ function App() {
                 <text attributes={TextAttributes.BOLD} content="TuDi" />
                 <text attributes={TextAttributes.DIM} content={` | ${process.cwd()} | ${statusText}`} />
             </box>
-
-            {/* Thinking (reasoning) */}
-            {thinking && (
-                <box style={{ width: '100%', padding: 1, backgroundColor: '#1a1b26' }}>
-                    <text attributes={TextAttributes.DIM} content={thinking.slice(-500)} />
-                </box>
-            )}
 
             {/* Messages */}
             {messages.map((msg, i) => (
@@ -244,7 +256,9 @@ function App() {
                                     ? '✗ '
                                     : msg.role === 'tool'
                                         ? '⚙ '
-                                        : '  '
+                                        : msg.role === 'reasoning'
+                                            ? '  '
+                                            : '  '
                         }
                     />
                     {/* Content */}
