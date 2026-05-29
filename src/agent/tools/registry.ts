@@ -39,4 +39,12 @@ export class ToolRegistry {
   getToolNames(): string[] {
     return [...this.tools.keys()]
   }
+
+  isDestructive(name: string): boolean {
+    return this.tools.get(name)?.destructive ?? false
+  }
+
+  isReadOnly(name: string): boolean {
+    return this.tools.get(name)?.readonly ?? false
+  }
 }

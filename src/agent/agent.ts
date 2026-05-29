@@ -17,7 +17,9 @@ import { ContextBuilder } from './context'
 import { runTurn } from './turn'
 import { createToolRegistry, executeTool, SkillRegistry } from './tools'
 import { bus } from '../bus/bus'
-import { getApiKey, getBaseUrl, getModel } from '../config'
+import { getApiKey, getBaseUrl, getModel, getDefaultMode } from '../config'
+import type { AgentMode } from './mode'
+import type { TurnOptions } from './turn'
 
 // ============================================================
 // 配置
@@ -40,6 +42,7 @@ export class Agent {
     private running = false
     private toolRegistry = createToolRegistry()
     private execTool = executeTool(this.toolRegistry)
+    private mode: AgentMode = (getDefaultMode() as AgentMode) || 'agent'
 
     constructor(cwd: string, sessionId?: string) {
         this.sessionId = sessionId ?? randomUUID()
@@ -120,13 +123,26 @@ export class Agent {
             await this.store.append(userMsg)
             bus.emit('message:add', userMsg)
 
-            // 2. 执行 agent turn
+            // 2. 构建 TurnOptions
+            const turnOptions: TurnOptions = {
+                mode: this.mode,
+                isReadOnly: (name) => this.toolRegistry.isReadOnly(name),
+                onApprove: (name, input) => this.requestApproval(name, input),
+            }
+
+            // 3. 根据模式过滤工具
+            const toolDefs = this.mode === 'plan'
+                ? this.toolRegistry.getToolDefs({ readOnly: true })
+                : this.toolRegistry.getToolDefs()
+
+            // 4. 执行 agent turn
             await runTurn(
                 this.client,
                 this.state.messages,
-                this.toolRegistry.getToolDefs(),
+                toolDefs,
                 this.cwd,
                 this.execTool,
+                turnOptions,
             )
 
             // 3. 持久化本轮新增消息
@@ -176,6 +192,47 @@ export class Agent {
 
         bus.emit('context:compact', this.state.estimateTokens())
     }
+
+    // ──────────────────────────────────────────────
+    // 模式管理
+    // ──────────────────────────────────────────────
+
+    setMode(mode: AgentMode): void {
+        this.mode = mode
+    }
+
+    getMode(): AgentMode {
+        return this.mode
+    }
+
+    private requestApproval(name: string, input: string): Promise<boolean> {
+        return new Promise((resolve) => {
+            let settled = false
+            const wrap = (approved: boolean) => {
+                if (settled) return
+                settled = true
+                clearTimeout(timeout)
+                resolve(approved)
+            }
+            const timeout = setTimeout(() => wrap(false), 120_000)
+            this.pendingApproval = { resolve: wrap, timeout }
+
+            // Notify UI
+            const parsed = (() => { try { return JSON.parse(input) } catch { return {} } })()
+            bus.emit('tool:approve', { name, input: JSON.stringify(parsed, null, 2) })
+        })
+    }
+
+    approveCurrent(approved: boolean): void {
+        this.pendingApproval?.resolve(approved)
+        this.pendingApproval = undefined
+    }
+
+    get pendingTool(): string | null {
+        return this.pendingApproval ? 'pending' : null
+    }
+
+    private pendingApproval?: { resolve: (v: boolean) => void; timeout: ReturnType<typeof setTimeout> }
 
     // ──────────────────────────────────────────────
     // 状态查询

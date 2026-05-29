@@ -13,12 +13,23 @@
 import { DeepSeekClient, type ChatMessage, type ToolDef } from '../deepseek/client'
 import { bus } from '../bus/bus'
 import { getModel } from '../config'
+import type { AgentMode } from './mode'
 
 // ============================================================
 // 配置
 // ============================================================
 
 const MAX_ITERATIONS = 20  // 单次 turn 最大迭代次数，防止无限循环
+
+// ============================================================
+// Turn Options
+// ============================================================
+
+export interface TurnOptions {
+  mode: AgentMode
+  isReadOnly: (name: string) => boolean
+  onApprove: (name: string, input: string) => Promise<boolean>
+}
 
 // ============================================================
 // Tool Call 累积器
@@ -49,6 +60,7 @@ export async function runTurn(
     tools: ToolDef[],
     cwd: string,
     executeTool: (toolName: string, toolInput: string, cwd: string) => Promise<string>,
+    options: TurnOptions,
 ): Promise<void> {
     let iterations = 0
 
@@ -77,6 +89,20 @@ export async function runTurn(
         for (const tc of result.toolCalls) {
             const toolName = tc.function.name
             const toolInput = tc.function.arguments
+
+            // agent mode: approve any tool that modifies the filesystem
+            if (options.mode === 'agent' && !options.isReadOnly(toolName)) {
+                const approved = await options.onApprove(toolName, toolInput)
+                if (!approved) {
+                    bus.emit('tool:end', { name: toolName, output: 'User denied tool execution.' })
+                    messages.push({
+                        role: 'tool',
+                        content: 'User denied tool execution.',
+                        tool_call_id: tc.id,
+                    })
+                    continue
+                }
+            }
 
             bus.emit('tool:start', { name: toolName, input: JSON.parse(toolInput) })
 

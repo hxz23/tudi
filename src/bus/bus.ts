@@ -17,6 +17,11 @@ export interface ToolEndData {
     error?: string
 }
 
+export interface ToolApproveData {
+    name: string
+    input: string
+}
+
 export type MessageData = ChatMessage
 // export interface MessageData {
 //     role: 'user' | 'assistant' | 'system' | 'tool'
@@ -39,7 +44,7 @@ export type Events = {
     // --- Tools ---
     'tool:start': (data: ToolStartData) => void
     'tool:end': (data: ToolEndData) => void
-    'tool:approve': (name: string) => Promise<boolean>
+    'tool:approve': (data: ToolApproveData) => void
 
     // --- Agent ---
     'turn:start': () => void

@@ -13,21 +13,29 @@ import { CommandRegistry, createBuiltinCommands } from './commands'
 import type { CommandContext } from './commands'
 import { InputArea } from './components/InputArea'
 import { WelcomeCard } from './components/WelcomeCard'
+import { ApprovalPrompt } from './components/ApprovalPrompt'
 import { MessageRenderer } from './components/messages/MessageRenderer'
 import type { UIMessage } from './components/messages/types'
 import { buildHelpText } from './utils'
 import { useBusBridge } from './hooks/useBusBridge'
+import { DEFAULT_MODE, type AgentMode } from './agent/mode'
+import { getDefaultMode } from './config'
+import { bus } from './bus/bus'
+import type { ToolApproveData } from './bus/bus'
 
 // ============================================================
 // App 组件
 // ============================================================
 
 const cwd = process.cwd()
+// const cwd = "/Users/haoxuezhi/Documents/self_code/tudi-test";
 
 function App() {
     const agentRef = useRef<Agent | null>(null)
     const [messages, setMessages] = useState<UIMessage[]>([])
     const [status, setStatus] = useState('ready')  // ready | thinking | tool | error
+    const [mode, setMode] = useState<AgentMode>(() => (getDefaultMode() as AgentMode) || DEFAULT_MODE)
+    const [pendingApproval, setPendingApproval] = useState<ToolApproveData | null>(null)
 
     // ── 启动 Agent ──
     useEffect(() => {
@@ -46,6 +54,18 @@ function App() {
     // ── Bus → UI Bridge ──
     useBusBridge(setMessages, setStatus)
 
+    // ── Tool 审批监听 ──
+    useEffect(() => {
+        const handler = (data: ToolApproveData) => setPendingApproval(data)
+        bus.on('tool:approve', handler)
+        return () => { bus.off('tool:approve', handler) }
+    }, [])
+
+    const handleApprove = useCallback((approved: boolean) => {
+        agentRef.current?.approveCurrent(approved)
+        setPendingApproval(null)
+    }, [])
+
     // ── 命令回调 ──
     const handleExit = useCallback(() => {
         agentRef.current?.end()
@@ -54,6 +74,11 @@ function App() {
 
     const handleClearMessages = useCallback(() => {
         setMessages([])
+    }, [])
+
+    const handleSetMode = useCallback((newMode: AgentMode) => {
+        setMode(newMode)
+        agentRef.current?.setMode(newMode)
     }, [])
 
     // ── 命令注册 ──
@@ -74,13 +99,23 @@ function App() {
     registry.get('exit')!.handler = () => handleExit()
     registry.get('help')!.handler = () => handleShowHelp()
     registry.get('clear')!.handler = () => handleClearMessages()
+    // /mod agent|plan|yolo — switches mode
+    registry.get('mod')!.handler = (ctx, rawInput) => {
+        const parts = rawInput.trim().split(/\s+/)
+        const arg = parts[1]
+        if (arg === 'agent' || arg === 'plan' || arg === 'yolo') {
+            ctx.setMode(arg)
+        }
+    }
 
     const commandContext: CommandContext = useMemo(() => ({
         exit: handleExit,
         clearMessages: handleClearMessages,
         showHelp: handleShowHelp,
         allCommands: () => registry.getAll().map((c) => ({ name: c.name, description: c.description })),
-    }), [handleExit, handleClearMessages, handleShowHelp, registry])
+        setMode: handleSetMode,
+        getMode: () => mode,
+    }), [handleExit, handleClearMessages, handleShowHelp, registry, handleSetMode, mode])
 
     // ── 渲染 ──
     return (
@@ -93,11 +128,23 @@ function App() {
                 <box key={i}><MessageRenderer msg={msg} /></box>
             ))}
 
+            {/* Tool Approval Prompt */}
+            {pendingApproval && (
+                <ApprovalPrompt
+                    data={pendingApproval}
+                    onApprove={handleApprove}
+                />
+            )}
+
             {/* Input */}
             <InputArea
                 agentRef={agentRef}
                 registry={registry}
                 commandContext={commandContext}
+                mode={mode}
+                onModeChange={handleSetMode}
+                pendingApproval={pendingApproval}
+                onApprove={handleApprove}
             />
         </scrollbox>
     )
