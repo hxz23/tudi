@@ -36,18 +36,20 @@ export function InputArea({ agentRef, registry, commandContext, mode, onModeChan
   modeRef.current = mode
 
   useKeyboard((e: KeyEvent) => {
-    // Tool approval: y/n keys take priority
+    // Tool approval: y/n/escape keys take priority, any other key = deny
     if (pendingApproval && onApprove) {
       if (e.name === 'y') {
         e.preventDefault()
         onApprove(true)
         return
       }
-      if (e.name === 'n') {
+      if (e.name === 'n' || e.name === 'escape') {
         e.preventDefault()
         onApprove(false)
         return
       }
+      // Any other key: treat as deny
+      onApprove(false)
       return
     }
 
