@@ -1,9 +1,16 @@
+import { z } from 'zod'
 import { readFile, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { resolvePath } from './utils'
 import { buildTool } from '../builder'
 
-export const ReadTool = buildTool<{ path: string; offset?: number; limit?: number }>({
+const readSchema = z.object({
+  path: z.string().describe('文件的绝对路径或相对于 cwd 的路径'),
+  offset: z.number().int().positive().optional().describe('起始行号（从 1 开始）'),
+  limit: z.number().int().positive().optional().describe('读取的最大行数，默认 2000'),
+})
+
+export const ReadTool = buildTool({
   name: 'Read',
   description: '读取文件内容。返回带行号的文本。',
   parameters: {
@@ -12,6 +19,7 @@ export const ReadTool = buildTool<{ path: string; offset?: number; limit?: numbe
     limit: { type: 'number', description: '读取的最大行数，默认 2000' },
   },
   required: ['path'],
+  inputSchema: readSchema,
   readonly: true,
   allowedInPlanMode: true,
 

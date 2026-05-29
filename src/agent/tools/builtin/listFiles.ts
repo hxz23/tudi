@@ -1,14 +1,20 @@
+import { z } from 'zod'
 import { readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { resolvePath } from './utils'
 import { buildTool } from '../builder'
 
-export const ListFilesTool = buildTool<{ path?: string }>({
+const listFilesSchema = z.object({
+  path: z.string().optional().describe('目录路径，默认为 cwd'),
+})
+
+export const ListFilesTool = buildTool({
   name: 'ListFiles',
   description: '列出目录下的文件和子目录。',
   parameters: {
     path: { type: 'string', description: '目录路径，默认为 cwd' },
   },
+  inputSchema: listFilesSchema,
   readonly: true,
   allowedInPlanMode: true,
 

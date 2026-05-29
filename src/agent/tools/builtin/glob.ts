@@ -1,8 +1,14 @@
+import { z } from 'zod'
 import { resolve } from 'node:path'
 import { resolvePath } from './utils'
 import { buildTool } from '../builder'
 
-export const GlobTool = buildTool<{ pattern: string; cwd?: string }>({
+const globSchema = z.object({
+  pattern: z.string().min(1).describe('glob 模式，如 **/*.ts'),
+  cwd: z.string().optional().describe('搜索的根目录，默认为当前工作目录'),
+})
+
+export const GlobTool = buildTool({
   name: 'Glob',
   description: '使用 glob 模式搜索匹配的文件路径。',
   parameters: {
@@ -10,6 +16,7 @@ export const GlobTool = buildTool<{ pattern: string; cwd?: string }>({
     cwd: { type: 'string', description: '搜索的根目录，默认为当前工作目录' },
   },
   required: ['pattern'],
+  inputSchema: globSchema,
   readonly: true,
   allowedInPlanMode: true,
 
