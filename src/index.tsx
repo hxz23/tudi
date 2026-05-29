@@ -145,6 +145,7 @@ function App() {
                 onModeChange={handleSetMode}
                 pendingApproval={pendingApproval}
                 onApprove={handleApprove}
+                messagesLength={messages.length}
             />
         </scrollbox>
     )

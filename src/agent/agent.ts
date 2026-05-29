@@ -16,8 +16,9 @@ import { AgentState, type AgentConfig } from './state'
 import { ContextBuilder } from './context'
 import { runTurn } from './turn'
 import { createToolRegistry, executeTool, SkillRegistry } from './tools'
+import { MCPClientManager } from './tools/mcp'
 import { bus } from '../bus/bus'
-import { getApiKey, getBaseUrl, getModel, getDefaultMode } from '../config'
+import { getApiKey, getBaseUrl, getModel, getDefaultMode, getMCPServers } from '../config'
 import type { AgentMode } from './mode'
 import type { TurnOptions } from './turn'
 
@@ -43,6 +44,7 @@ export class Agent {
     private toolRegistry = createToolRegistry()
     private execTool = executeTool(this.toolRegistry)
     private mode: AgentMode = (getDefaultMode() as AgentMode) || 'agent'
+    private mcpManager = new MCPClientManager()
 
     constructor(cwd: string, sessionId?: string) {
         this.sessionId = sessionId ?? randomUUID()
@@ -77,6 +79,17 @@ export class Agent {
             this.execTool = executeTool(this.toolRegistry)
         }
 
+        // Connect MCP servers
+        const mcpConfigs = getMCPServers()
+        if (mcpConfigs.length > 0) {
+            await this.mcpManager.connectAll(mcpConfigs)
+            const mcpTools = this.mcpManager.getTools()
+            if (mcpTools.length > 0) {
+                this.toolRegistry.registerAll(mcpTools)
+                this.execTool = executeTool(this.toolRegistry)
+            }
+        }
+
         const ctx = new ContextBuilder(this.cwd)
         const systemPrompt = await ctx.build()
         this.state.setSystemPrompt(systemPrompt)
@@ -100,6 +113,7 @@ export class Agent {
 
     /** 结束会话 */
     async end(): Promise<void> {
+        await this.mcpManager.disconnectAll()
         await this.store.flush()
         bus.emit('session:end', this.sessionId)
     }

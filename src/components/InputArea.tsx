@@ -15,9 +15,10 @@ interface InputAreaProps {
   onModeChange: (mode: AgentMode) => void
   pendingApproval?: { name: string } | null
   onApprove?: (approved: boolean) => void
+  messagesLength: number
 }
 
-export function InputArea({ agentRef, registry, commandContext, mode, onModeChange, pendingApproval, onApprove }: InputAreaProps) {
+export function InputArea({ agentRef, registry, commandContext, mode, onModeChange, pendingApproval, onApprove, messagesLength }: InputAreaProps) {
   const [input, setInput] = useState('')
   const [showSuggestions, setShowSuggestions] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -128,7 +129,7 @@ export function InputArea({ agentRef, registry, commandContext, mode, onModeChan
   }, [agentRef, registry, commandContext, showSuggestions, filteredCommands, selectedIndex])
 
   return (
-    <box style={{ width: '100%', marginTop: 1, backgroundColor: '#1a1b26' }}>
+    <box key={`input-${messagesLength}`} style={{ width: '100%', marginTop: 1, backgroundColor: '#1a1b26' }}>
       <SuggestionPanel
         commands={filteredCommands}
         selectedIndex={selectedIndex}

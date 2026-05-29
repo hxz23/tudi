@@ -7,8 +7,16 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+export interface MCPServerConfig {
+    name: string
+    command: string
+    args?: string[]
+    env?: Record<string, string>
+}
+
 interface TudiSettings {
     default_mode: 'agent' | 'plan' | 'yolo'
+    mcp_servers: MCPServerConfig[]
     env: {
         DEEPSEEK_AUTH_TOKEN: string
         DEEPSEEK_BASE_URL: string
@@ -21,6 +29,7 @@ const CONFIG_PATH = join(CONFIG_DIR, 'setting.json')
 
 const DEFAULT_SETTINGS: TudiSettings = {
     default_mode: 'agent',
+    mcp_servers: [],
     env: {
         DEEPSEEK_AUTH_TOKEN: '',
         DEEPSEEK_BASE_URL: 'https://api.deepseek.com',
@@ -34,6 +43,7 @@ function loadSettings(): TudiSettings {
         const parsed = JSON.parse(raw)
         return {
             default_mode: parsed.default_mode || DEFAULT_SETTINGS.default_mode,
+            mcp_servers: parsed.mcp_servers || [],
             env: {
                 DEEPSEEK_AUTH_TOKEN: parsed.env?.DEEPSEEK_AUTH_TOKEN ?? '',
                 DEEPSEEK_BASE_URL: parsed.env?.DEEPSEEK_BASE_URL || DEFAULT_SETTINGS.env.DEEPSEEK_BASE_URL,
@@ -65,4 +75,8 @@ export function getModel(): string {
 
 export function getDefaultMode(): string {
     return settings.default_mode || 'agent'
+}
+
+export function getMCPServers(): MCPServerConfig[] {
+    return settings.mcp_servers || []
 }
