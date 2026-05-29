@@ -29,6 +29,8 @@ export interface TurnOptions {
   mode: AgentMode
   isReadOnly: (name: string) => boolean
   onApprove: (name: string, input: string) => Promise<boolean>
+  thinking: 'enabled' | 'disabled'
+  reasoningEffort: 'max' | 'high'
 }
 
 // ============================================================
@@ -66,7 +68,7 @@ export async function runTurn(
 
     while (iterations++ < MAX_ITERATIONS) {
         // 1. 调用 LLM（流式）
-        const result = await callLLMStreaming(client, messages, tools)
+        const result = await callLLMStreaming(client, messages, tools, options)
 
         // 2. 构造 assistant 消息（含 reasoning_content）
         //    thinking mode 下，有 tool_calls 时 reasoning_content 必须传回，
@@ -139,6 +141,7 @@ async function callLLMStreaming(
     client: DeepSeekClient,
     messages: ChatMessage[],
     tools: ToolDef[],
+    options: TurnOptions,
 ): Promise<LLMResult> {
     let content = ''
     let reasoningContent = ''
@@ -148,7 +151,8 @@ async function callLLMStreaming(
         model: getModel(),
         messages,
         tools: tools.length > 0 ? tools : undefined,
-        thinking: { type: 'enabled' },
+        thinking: { type: options.thinking },
+        reasoning_effort: options.reasoningEffort,
     })) {
         switch (delta.type) {
             case 'content':

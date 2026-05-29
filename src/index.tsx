@@ -105,6 +105,26 @@ function App() {
         const arg = parts[1]
         if (arg === 'agent' || arg === 'plan' || arg === 'yolo') {
             ctx.setMode(arg)
+        } else {
+            setMessages((prev) => [...prev, { role: 'system' as const, content: 'Usage: /mod [agent|plan|yolo]' }])
+        }
+    }
+
+    registry.get('think')!.handler = (_ctx, rawInput) => {
+        const parts = rawInput.trim().split(/\s+/)
+        const arg = parts[1]
+        if (arg === 'on') agentRef.current?.setThinking(true)
+        else if (arg === 'off') agentRef.current?.setThinking(false)
+        else setMessages((prev) => [...prev, { role: 'system' as const, content: 'Usage: /think [on|off]' }])
+    }
+
+    registry.get('effort')!.handler = (_ctx, rawInput) => {
+        const parts = rawInput.trim().split(/\s+/)
+        const arg = parts[1]
+        if (arg === 'max' || arg === 'high') {
+            agentRef.current?.setEffort(arg)
+        } else {
+            setMessages((prev) => [...prev, { role: 'system' as const, content: 'Usage: /effort [max|high]' }])
         }
     }
 

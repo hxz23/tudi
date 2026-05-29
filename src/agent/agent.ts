@@ -18,7 +18,7 @@ import { runTurn } from './turn'
 import { createToolRegistry, executeTool, SkillRegistry } from './tools'
 import { MCPClientManager } from './tools/mcp'
 import { bus } from '../bus/bus'
-import { getApiKey, getBaseUrl, getModel, getDefaultMode, getMCPServers } from '../config'
+import { getApiKey, getBaseUrl, getModel, getDefaultMode, getMCPServers, getThinking, getReasoningEffort } from '../config'
 import type { AgentMode } from './mode'
 import type { TurnOptions } from './turn'
 
@@ -44,6 +44,8 @@ export class Agent {
     private toolRegistry = createToolRegistry()
     private execTool = executeTool(this.toolRegistry)
     private mode: AgentMode = (getDefaultMode() as AgentMode) || 'agent'
+    private thinking: 'enabled' | 'disabled' = getThinking()
+    private reasoningEffort: 'max' | 'high' = getReasoningEffort()
     private mcpManager = new MCPClientManager()
 
     constructor(cwd: string, sessionId?: string) {
@@ -142,6 +144,8 @@ export class Agent {
                 mode: this.mode,
                 isReadOnly: (name) => this.toolRegistry.isReadOnly(name),
                 onApprove: (name, input) => this.requestApproval(name, input),
+                thinking: this.thinking,
+                reasoningEffort: this.reasoningEffort,
             }
 
             // 3. 根据模式过滤工具
@@ -217,6 +221,14 @@ export class Agent {
 
     getMode(): AgentMode {
         return this.mode
+    }
+
+    setThinking(on: boolean): void {
+        this.thinking = on ? 'enabled' : 'disabled'
+    }
+
+    setEffort(effort: 'max' | 'high'): void {
+        this.reasoningEffort = effort
     }
 
     private requestApproval(name: string, input: string): Promise<boolean> {

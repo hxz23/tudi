@@ -16,6 +16,8 @@ export interface MCPServerConfig {
 
 interface TudiSettings {
     default_mode: 'agent' | 'plan' | 'yolo'
+    thinking: 'enabled' | 'disabled'
+    reasoning_effort: 'max' | 'high'
     mcp_servers: MCPServerConfig[]
     env: {
         DEEPSEEK_AUTH_TOKEN: string
@@ -29,6 +31,8 @@ const CONFIG_PATH = join(CONFIG_DIR, 'setting.json')
 
 const DEFAULT_SETTINGS: TudiSettings = {
     default_mode: 'agent',
+    thinking: 'enabled',
+    reasoning_effort: 'max',
     mcp_servers: [],
     env: {
         DEEPSEEK_AUTH_TOKEN: '',
@@ -43,6 +47,8 @@ function loadSettings(): TudiSettings {
         const parsed = JSON.parse(raw)
         return {
             default_mode: parsed.default_mode || DEFAULT_SETTINGS.default_mode,
+            thinking: parsed.thinking || DEFAULT_SETTINGS.thinking,
+            reasoning_effort: parsed.reasoning_effort || DEFAULT_SETTINGS.reasoning_effort,
             mcp_servers: parsed.mcp_servers || [],
             env: {
                 DEEPSEEK_AUTH_TOKEN: parsed.env?.DEEPSEEK_AUTH_TOKEN ?? '',
@@ -79,4 +85,12 @@ export function getDefaultMode(): string {
 
 export function getMCPServers(): MCPServerConfig[] {
     return settings.mcp_servers || []
+}
+
+export function getThinking(): 'enabled' | 'disabled' {
+    return settings.thinking || 'enabled'
+}
+
+export function getReasoningEffort(): 'max' | 'high' {
+    return settings.reasoning_effort || 'max'
 }

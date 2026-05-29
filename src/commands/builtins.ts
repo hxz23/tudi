@@ -26,5 +26,17 @@ export function createBuiltinCommands(): Command[] {
       usage: '/mod [agent|plan|yolo]',
       handler: (_ctx, _raw) => {},
     },
+    {
+      name: 'think',
+      description: 'Toggle thinking mode (on / off)',
+      usage: '/think [on|off]',
+      handler: (_ctx, _raw) => {},
+    },
+    {
+      name: 'effort',
+      description: 'Set reasoning effort (max / high)',
+      usage: '/effort [max|high]',
+      handler: (_ctx, _raw) => {},
+    },
   ]
 }

@@ -40,6 +40,7 @@ export interface ChatCompletionOptions {
     stream?: boolean
     stop?: string[]
     thinking?: { type: 'enabled' | 'disabled' }
+    reasoning_effort?: 'max' | 'high'
 }
 
 export interface ToolDef {
