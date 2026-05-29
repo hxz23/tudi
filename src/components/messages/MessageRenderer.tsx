@@ -5,6 +5,7 @@ import { AssistantMessage } from './AssistantMessage'
 import { ReasoningMessage } from './ReasoningMessage'
 import { ToolMessage } from './ToolMessage'
 import { ErrorMessage } from './ErrorMessage'
+import { InfoMessage } from './InfoMessage'
 
 const renderers = {
   system: SystemMessage,
@@ -13,6 +14,7 @@ const renderers = {
   reasoning: ReasoningMessage,
   tool: ToolMessage,
   error: ErrorMessage,
+  info: InfoMessage,
 } satisfies Record<UIMessage['role'], (msg: UIMessage) => unknown>
 
 export function MessageRenderer({ msg }: { msg: UIMessage }) {
